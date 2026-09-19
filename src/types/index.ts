@@ -119,6 +119,7 @@ export interface Product {
   min_stock_level?: number;
   is_archived?: boolean;
   is_active?: boolean;
+  is_kitchen_item?: boolean;
   sync_status?: SyncStatus;
   created_at?: string;
   updated_at?: string;

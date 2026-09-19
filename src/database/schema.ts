@@ -314,4 +314,46 @@ export const SCHEMA_V7_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_stock_adj_store_server ON stock_adjustments(store_id, server_id);`,
 ];
 
+export const SCHEMA_V8_STATEMENTS = [
+  // Products is_kitchen_item classification
+  `ALTER TABLE products ADD COLUMN is_kitchen_item INTEGER DEFAULT 0;`,
+  `CREATE INDEX IF NOT EXISTS idx_products_store_kitchen ON products(store_id, is_kitchen_item);`,
+
+  // Printer Profiles role
+  `ALTER TABLE printer_profiles ADD COLUMN role TEXT DEFAULT 'CUSTOMER_RECEIPT';`,
+
+  // KOT Table
+  `CREATE TABLE IF NOT EXISTS kots (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    server_id INTEGER UNIQUE,
+    organization_id INTEGER DEFAULT 1,
+    store_id INTEGER NOT NULL DEFAULT 1,
+    sale_id INTEGER NOT NULL,
+    kot_number INTEGER NOT NULL,
+    status TEXT DEFAULT 'PENDING',
+    table_no TEXT,
+    order_type TEXT,
+    notes TEXT,
+    printed_at TEXT,
+    reprint_count INTEGER DEFAULT 0,
+    sync_status TEXT DEFAULT 'synced',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_kots_store_sale ON kots(store_id, sale_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_kots_store_number ON kots(store_id, kot_number);`,
+
+  // KOT Items Table
+  `CREATE TABLE IF NOT EXISTS kot_items (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kot_id INTEGER NOT NULL,
+    product_id INTEGER,
+    product_name_snapshot TEXT NOT NULL,
+    quantity INTEGER NOT NULL DEFAULT 1,
+    notes TEXT,
+    created_at TEXT NOT NULL
+  );`,
+  `CREATE INDEX IF NOT EXISTS idx_kot_items_kot ON kot_items(kot_id);`,
+];
+
 

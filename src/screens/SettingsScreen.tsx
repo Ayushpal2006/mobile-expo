@@ -157,6 +157,7 @@ export const SettingsScreen: React.FC = () => {
   const [printerModalVisible, setPrinterModalVisible] = useState(false);
   const [newPrinterName, setNewPrinterName] = useState('');
   const [newPrinterType, setNewPrinterType] = useState<PrinterType>('BLUETOOTH');
+  const [newPrinterRole, setNewPrinterRole] = useState<'CUSTOMER_RECEIPT' | 'KITCHEN_KOT' | 'BOTH'>('CUSTOMER_RECEIPT');
   const [newPrinterAddress, setNewPrinterAddress] = useState('');
   const [newPrinterWidth, setNewPrinterWidth] = useState<'58mm' | '80mm'>('58mm');
   const [newPrinterIsDefault, setNewPrinterIsDefault] = useState(false);
@@ -476,6 +477,7 @@ export const SettingsScreen: React.FC = () => {
       id: `p-${Date.now()}`,
       name: newPrinterName.trim(),
       type: newPrinterType,
+      role: newPrinterRole,
       address: newPrinterAddress.trim() || undefined,
       paperWidth: newPrinterWidth,
       isDefault: newPrinterIsDefault || printerProfiles.length === 0,
@@ -512,6 +514,19 @@ export const SettingsScreen: React.FC = () => {
       }
     } catch (err: any) {
       Alert.alert('Test Print Error', err.message || 'Printer hardware error.');
+    }
+  };
+
+  const handleTestKot = async (profile?: PrinterProfile) => {
+    try {
+      const res = await PrinterService.printTestKot(profile);
+      if (res.success) {
+        Alert.alert('Kitchen KOT Test Sent', 'Real KOT test print ticket sent to kitchen printer.');
+      } else {
+        Alert.alert('KOT Test Error', res.error || 'Failed to communicate with kitchen printer hardware.');
+      }
+    } catch (err: any) {
+      Alert.alert('KOT Test Error', err.message || 'Printer hardware error.');
     }
   };
 
@@ -1001,14 +1016,24 @@ export const SettingsScreen: React.FC = () => {
                 </Text>
               </View>
 
-              {/* Main Test Print Button */}
-              <TouchableOpacity
-                style={{ backgroundColor: '#2563EB', paddingVertical: 10, paddingHorizontal: 14, borderRadius: RADIUS.sm, alignItems: 'center', marginBottom: 16 }}
-                onPress={() => handleTestPrint()}
-                activeOpacity={0.8}
-              >
-                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>🖨️ Test Print (Default Printer)</Text>
-              </TouchableOpacity>
+              {/* Main Dual Test Print Buttons */}
+              <View style={{ flexDirection: 'row', gap: 8, marginBottom: 16 }}>
+                <TouchableOpacity
+                  style={{ flex: 1, backgroundColor: '#2563EB', paddingVertical: 10, paddingHorizontal: 8, borderRadius: RADIUS.sm, alignItems: 'center' }}
+                  onPress={() => handleTestPrint()}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>🖨️ Receipt Test</Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  style={{ flex: 1, backgroundColor: '#D97706', paddingVertical: 10, paddingHorizontal: 8, borderRadius: RADIUS.sm, alignItems: 'center' }}
+                  onPress={() => handleTestKot()}
+                  activeOpacity={0.8}
+                >
+                  <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '800' }}>🍽️ Kitchen KOT Test</Text>
+                </TouchableOpacity>
+              </View>
 
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                 <Text style={styles.sectionHeading}>Saved Printer Profiles</Text>
@@ -1021,7 +1046,7 @@ export const SettingsScreen: React.FC = () => {
               </View>
 
               <Text style={{ fontSize: 12, color: COLORS.textMuted, marginBottom: 12 }}>
-                Discover nearby Bluetooth/USB printers or add manual profiles. Print automatically routes to Default.
+                Discover nearby Bluetooth/USB printers or add manual profiles. Configure Customer and Kitchen printer routing.
               </Text>
 
               {printerProfiles.map((p) => (
@@ -1030,7 +1055,7 @@ export const SettingsScreen: React.FC = () => {
                     <View style={{ flex: 1 }}>
                       <Text style={styles.printerName}>{p.name}</Text>
                       <Text style={styles.printerMeta}>
-                        Type: {p.type} · Width: {p.paperWidth} {p.address ? `· ${p.address}` : ''}
+                        Type: {p.type} · Role: {p.role || 'CUSTOMER_RECEIPT'} · Width: {p.paperWidth} {p.address ? `· ${p.address}` : ''}
                       </Text>
                     </View>
                     {p.isDefault ? (
@@ -1044,7 +1069,10 @@ export const SettingsScreen: React.FC = () => {
 
                   <View style={styles.printerActionRow}>
                     <TouchableOpacity style={styles.printerActionBtn} onPress={() => handleTestPrint(p)}>
-                      <Text style={styles.printerActionText}>🖨️ Test Print</Text>
+                      <Text style={styles.printerActionText}>🖨️ Receipt</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.printerActionBtn, { backgroundColor: '#FEF3C7' }]} onPress={() => handleTestKot(p)}>
+                      <Text style={[styles.printerActionText, { color: '#B45309' }]}>🍽️ KOT</Text>
                     </TouchableOpacity>
                     {printerProfiles.length > 1 && (
                       <TouchableOpacity style={[styles.printerActionBtn, { backgroundColor: '#FEE2E2' }]} onPress={() => handleDeletePrinter(p.id)}>
@@ -1336,6 +1364,21 @@ export const SettingsScreen: React.FC = () => {
                   onPress={() => setNewPrinterType(t)}
                 >
                   <Text style={[styles.typeChipText, newPrinterType === t && styles.typeChipTextActive]}>{t}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+
+            <Text style={styles.label}>Printer Role</Text>
+            <View style={{ flexDirection: 'row', marginBottom: 10, gap: 6 }}>
+              {(['CUSTOMER_RECEIPT', 'KITCHEN_KOT', 'BOTH'] as const).map((r) => (
+                <TouchableOpacity
+                  key={r}
+                  style={[styles.typeChip, newPrinterRole === r && styles.typeChipActive]}
+                  onPress={() => setNewPrinterRole(r)}
+                >
+                  <Text style={[styles.typeChipText, newPrinterRole === r && styles.typeChipTextActive]}>
+                    {r === 'CUSTOMER_RECEIPT' ? 'Receipt' : r === 'KITCHEN_KOT' ? 'Kitchen KOT' : 'Both'}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>

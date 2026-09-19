@@ -60,6 +60,32 @@ export interface ReceiptPayload {
   [key: string]: any;
 }
 
+export interface KotItemPrintData {
+  name: string;
+  quantity: number;
+  notes?: string;
+}
+
+export interface KotPrintData {
+  storeName: string;
+  kotNumber: number | string;
+  invoiceNumber?: string;
+  tableNo?: string;
+  orderType: string;
+  date: string;
+  cashierName?: string;
+  notes?: string;
+  reprintCount?: number;
+  items: KotItemPrintData[];
+  paperWidth?: '58mm' | '80mm';
+}
+
+export interface KotPayload {
+  kotNumber?: string | number;
+  data: KotPrintData;
+  formattedText?: string;
+}
+
 export interface PrintResult {
   success: boolean;
   status: PrinterStatus;

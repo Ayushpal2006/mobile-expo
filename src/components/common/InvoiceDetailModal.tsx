@@ -143,6 +143,52 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
     }
   };
 
+  const handlePrintKot = async () => {
+    setIsPrinting(true);
+    try {
+      const kotItems = (invoice.items || [])
+        .filter((item: any) => item.is_kitchen_item === true || item.is_kitchen_item === 1 || item.product?.is_kitchen_item)
+        .map((item: any) => ({
+          name: item.product_name || item.productName || item.name || 'Kitchen Item',
+          quantity: Number(item.quantity || 1),
+          notes: item.notes,
+        }));
+
+      const itemsToPrint = kotItems.length > 0 ? kotItems : (invoice.items || []).map((item: any) => ({
+        name: item.product_name || item.productName || item.name || 'Kitchen Item',
+        quantity: Number(item.quantity || 1),
+        notes: item.notes,
+      }));
+
+      const kotData = {
+        storeName,
+        kotNumber: (invoice as any).kot?.kot_number || (invoice as any).kotNumber || invNumber,
+        invoiceNumber: invNumber,
+        tableNo: (invoice as any).table_no || (invoice as any).tableNo,
+        orderType: (invoice as any).order_type || (invoice as any).orderType || 'DINE_IN',
+        date: invoice.created_at ? new Date(invoice.created_at).toLocaleTimeString('en-IN') : new Date().toLocaleTimeString('en-IN'),
+        items: itemsToPrint,
+        notes: invoice.notes || (invoice as any).kot?.notes,
+      };
+
+      const success = await PrinterService.printKot({
+        kotNumber: kotData.kotNumber,
+        invoiceNumber: invNumber,
+        data: kotData,
+      });
+
+      if (success) {
+        Alert.alert('Kitchen KOT Printed', `KOT #${kotData.kotNumber} sent to kitchen printer.`);
+      } else {
+        Alert.alert('Kitchen Print Error', 'Could not reach kitchen printer. Check connection in Settings.');
+      }
+    } catch (err: any) {
+      Alert.alert('KOT Print Failed', err.message || 'An error occurred while printing KOT.');
+    } finally {
+      setIsPrinting(false);
+    }
+  };
+
   const handleWhatsAppShare = async () => {
     try {
       const template = WHATSAPP_TEMPLATES_REGISTRY.find(
@@ -387,14 +433,23 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                 </TouchableOpacity>
               </View>
 
-              {/* Row 2: Secondary Download PDF & View Monospace Ticket */}
+              {/* Row 2: Secondary Download PDF & View Monospace Ticket & KOT */}
               <View style={styles.actionRow}>
+                <TouchableOpacity
+                  style={[styles.secondaryActionBtn, { flex: 1 }]}
+                  onPress={handlePrintKot}
+                  disabled={isPrinting}
+                  activeOpacity={0.7}
+                >
+                  <Text style={styles.secondaryActionBtnText}>🍽️ KOT</Text>
+                </TouchableOpacity>
+
                 <TouchableOpacity
                   style={[styles.secondaryActionBtn, { flex: 1 }]}
                   onPress={handleShareInvoice}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.secondaryActionBtnText}>📄 PDF Share</Text>
+                  <Text style={styles.secondaryActionBtnText}>📄 PDF</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
@@ -402,7 +457,7 @@ export const InvoiceDetailModal: React.FC<InvoiceDetailModalProps> = ({
                   onPress={() => setReceiptModalVisible(true)}
                   activeOpacity={0.7}
                 >
-                  <Text style={styles.secondaryActionBtnText}>👁️ View Receipt</Text>
+                  <Text style={styles.secondaryActionBtnText}>👁️ Slip</Text>
                 </TouchableOpacity>
 
                 {onDuplicatePOS ? (

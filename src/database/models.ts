@@ -19,6 +19,7 @@ export interface DBProduct {
   min_stock_level?: number | null;
   is_archived?: number | null; // 1 or 0
   is_active?: number | null; // 1 or 0
+  is_kitchen_item?: number | null; // 1 or 0
   sync_status: string;
   created_at: string;
   updated_at: string;

@@ -39,6 +39,7 @@ export const ProductRepository = {
       min_stock_level: dbP.min_stock_level !== null && dbP.min_stock_level !== undefined ? dbP.min_stock_level : 5,
       is_archived: dbP.is_archived === 1,
       is_active: dbP.is_active === 1 && dbP.is_archived !== 1,
+      is_kitchen_item: dbP.is_kitchen_item === 1,
       sync_status: dbP.sync_status as any,
       created_at: dbP.created_at,
       updated_at: dbP.updated_at,
@@ -148,6 +149,7 @@ export const ProductRepository = {
         const minStock = p.minimum_stock !== undefined ? p.minimum_stock : (p.min_stock_level !== undefined ? p.min_stock_level : 5);
         const isArchived = p.is_archived === true || p.is_archived === 1 ? 1 : 0;
         const isActive = p.is_active === false || p.is_active === 0 ? 0 : 1;
+        const isKitchenItem = p.is_kitchen_item === true || p.is_kitchen_item === 1 ? 1 : 0;
 
         // In backend postgres, selling_price and purchase_price are already in paise
         // If coming from domain model (with price in rupees), normalize correctly
@@ -181,7 +183,7 @@ export const ProductRepository = {
           await db.runAsync(
             `UPDATE products SET 
               store_id = ?, name = ?, sku = ?, barcode = ?, selling_price = ?, cost_price = ?, 
-              stock = ?, gst = ?, category = ?, unit = ?, image_url = ?, min_stock_level = ?, is_archived = ?, is_active = ?, sync_status = 'synced', updated_at = ?
+              stock = ?, gst = ?, category = ?, unit = ?, image_url = ?, min_stock_level = ?, is_archived = ?, is_active = ?, is_kitchen_item = ?, sync_status = 'synced', updated_at = ?
              WHERE id = ?;`,
             effectiveStoreId,
             p.name,
@@ -197,14 +199,15 @@ export const ProductRepository = {
             minStock,
             isArchived,
             isActive,
+            isKitchenItem,
             now,
             existing.id
           );
         } else {
           await db.runAsync(
             `INSERT INTO products 
-              (server_id, store_id, name, sku, barcode, selling_price, cost_price, stock, gst, category, unit, image_url, min_stock_level, is_archived, is_active, sync_status, created_at, updated_at)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?);`,
+              (server_id, store_id, name, sku, barcode, selling_price, cost_price, stock, gst, category, unit, image_url, min_stock_level, is_archived, is_active, is_kitchen_item, sync_status, created_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'synced', ?, ?);`,
             serverId,
             effectiveStoreId,
             p.name,
@@ -220,6 +223,7 @@ export const ProductRepository = {
             minStock,
             isArchived,
             isActive,
+            isKitchenItem,
             p.created_at || now,
             p.updated_at || now
           );
@@ -240,6 +244,7 @@ export const ProductRepository = {
     const imgUrl = p.image_url || p.imageUrl || null;
     const minStock = p.min_stock_level !== undefined ? p.min_stock_level : 5;
     const isArchived = p.is_archived ? 1 : 0;
+    const isKitchenItem = p.is_kitchen_item ? 1 : 0;
 
     let id = p.id;
     if (!id && p.server_id) {
@@ -264,7 +269,7 @@ export const ProductRepository = {
         await db.runAsync(
           `UPDATE products SET 
             store_id = ?, name = ?, sku = ?, barcode = ?, selling_price = ?, cost_price = ?, 
-            stock = ?, gst = ?, category = ?, unit = ?, image_url = ?, min_stock_level = ?, is_archived = ?, updated_at = ?
+            stock = ?, gst = ?, category = ?, unit = ?, image_url = ?, min_stock_level = ?, is_archived = ?, is_kitchen_item = ?, updated_at = ?
            WHERE id = ?;`,
           effectiveStoreId,
           p.name || 'Unnamed Product',
@@ -279,6 +284,7 @@ export const ProductRepository = {
           imgUrl,
           minStock,
           isArchived,
+          isKitchenItem,
           now,
           id
         );
@@ -302,6 +308,7 @@ export const ProductRepository = {
             unit: p.unit || 'pcs',
             image_url: imgUrl,
             minimum_stock: minStock,
+            is_kitchen_item: isKitchenItem,
           }),
           now
         );
@@ -311,8 +318,8 @@ export const ProductRepository = {
 
         const res = await db.runAsync(
           `INSERT INTO products 
-            (server_id, store_id, name, sku, barcode, selling_price, cost_price, stock, gst, category, unit, image_url, min_stock_level, is_archived, is_active, sync_status, created_at, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?);`,
+            (server_id, store_id, name, sku, barcode, selling_price, cost_price, stock, gst, category, unit, image_url, min_stock_level, is_archived, is_active, is_kitchen_item, sync_status, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?);`,
           p.server_id || null,
           effectiveStoreId,
           p.name || 'Unnamed Product',
@@ -327,6 +334,7 @@ export const ProductRepository = {
           imgUrl,
           minStock,
           isArchived,
+          isKitchenItem,
           syncStatusStr,
           now,
           now
@@ -348,6 +356,7 @@ export const ProductRepository = {
             unit: p.unit || 'pcs',
             image_url: imgUrl,
             minimum_stock: minStock,
+            is_kitchen_item: isKitchenItem,
           });
 
           await db.runAsync(

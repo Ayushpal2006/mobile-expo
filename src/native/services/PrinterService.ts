@@ -9,7 +9,7 @@
  * - Non-blocking execution: printer disconnect/paper-out NEVER rolls back POS transactions
  */
 
-import { IPrinterDriver, PrinterType, PrinterStatus, ReceiptPayload, PrintResult } from '../types';
+import { IPrinterDriver, PrinterType, PrinterStatus, ReceiptPayload, KotPayload, PrintResult } from '../types';
 import MockPrinterDriver from '../drivers/MockPrinterDriver';
 import AndroidPrinterDriver from '../drivers/AndroidPrinterDriver';
 import BluetoothPrinterDriver from '../drivers/BluetoothPrinterDriver';
@@ -22,6 +22,7 @@ export interface PrinterProfile {
   id: string;
   name: string;
   type: PrinterType;
+  role?: 'CUSTOMER_RECEIPT' | 'KITCHEN_KOT' | 'BOTH';
   address?: string; // Bluetooth MAC or USB/Network identifier
   paperWidth: '58mm' | '80mm';
   isDefault: boolean;
@@ -136,18 +137,45 @@ class PrinterServiceManager {
     return profiles.find((p) => p.isDefault) || profiles[0] || null;
   }
 
+  async getCustomerProfile(storeId: number = 1): Promise<PrinterProfile | null> {
+    const profiles = await this.getSavedProfiles(storeId);
+    return (
+      profiles.find((p) => p.role === 'CUSTOMER_RECEIPT' || p.role === 'BOTH' || p.isDefault) ||
+      profiles[0] ||
+      null
+    );
+  }
+
+  async getKitchenProfile(storeId: number = 1): Promise<PrinterProfile | null> {
+    const profiles = await this.getSavedProfiles(storeId);
+    return (
+      profiles.find((p) => p.role === 'KITCHEN_KOT') ||
+      profiles.find((p) => p.role === 'BOTH') ||
+      null
+    );
+  }
+
   async getSavedProfiles(storeId: number = 1): Promise<PrinterProfile[]> {
     try {
       const str = await SettingsRepository.getSetting('printer_profiles', storeId);
       if (!str) {
-        // Return initial real default profile (never mock by default)
+        // Return initial real default profiles
         const initial: PrinterProfile[] = [
           {
             id: 'bt-default',
-            name: 'Bluetooth Thermal Printer (58mm)',
+            name: 'Customer Receipt Printer (58mm)',
             type: 'BLUETOOTH',
+            role: 'CUSTOMER_RECEIPT',
             paperWidth: '58mm',
             isDefault: true,
+          },
+          {
+            id: 'kot-default',
+            name: 'Kitchen KOT Printer (80mm)',
+            type: 'BLUETOOTH',
+            role: 'KITCHEN_KOT',
+            paperWidth: '80mm',
+            isDefault: false,
           },
         ];
         await this.saveProfiles(initial, storeId);
@@ -251,6 +279,32 @@ class PrinterServiceManager {
     return await this.printReceipt(testPayload);
   }
 
+  async printTestKot(profile?: PrinterProfile): Promise<PrintResult> {
+    if (profile) {
+      this.applyProfile(profile);
+    }
+
+    const testKotPayload: KotPayload = {
+      kotNumber: '999',
+      data: {
+        storeName: 'APKA BILL KITCHEN',
+        kotNumber: '999',
+        invoiceNumber: 'TEST-001',
+        tableNo: 'Table 5',
+        orderType: 'DINE_IN',
+        date: new Date().toLocaleString('en-IN'),
+        cashierName: 'Kitchen Tester',
+        notes: 'Extra Spicy (Test)',
+        items: [
+          { name: 'Masala Dosa (Test)', quantity: 2, notes: 'Crispy' },
+          { name: 'Cold Coffee (Test)', quantity: 1, notes: 'Less Sugar' },
+        ],
+      },
+    };
+
+    return await this.printKot(testKotPayload, profile);
+  }
+
   /**
    * Non-Blocking Print Execution:
    * Uses configured default printer profile directly.
@@ -268,6 +322,83 @@ class PrinterServiceManager {
         error: err.message || 'Printer unavailable. Sale remains persisted safely.',
       };
     }
+  }
+
+  async printKot(payload: KotPayload, profile?: PrinterProfile): Promise<PrintResult> {
+    try {
+      if (profile) {
+        this.applyProfile(profile);
+      }
+
+      // Format KOT payload as a receipt print model for ESC/POS driver
+      const kotReceiptPayload: ReceiptPayload = {
+        invoiceNumber: `KOT #${payload.kotNumber || payload.data?.kotNumber || '1'}`,
+        storeName: payload.data?.storeName || 'KITCHEN ORDER TICKET',
+        data: {
+          storeName: 'KITCHEN ORDER TICKET',
+          invoiceNumber: `KOT #${payload.kotNumber || payload.data?.kotNumber || '1'}`,
+          date: payload.data?.date || new Date().toLocaleString('en-IN'),
+          cashierName: payload.data?.cashierName || 'POS',
+          customerName: payload.data?.tableNo ? `TABLE: ${payload.data.tableNo}` : `ORDER: ${payload.data?.orderType || 'DINE_IN'}`,
+          items: (payload.data?.items || []).map((it) => ({
+            name: it.name,
+            quantity: it.quantity,
+            unitPrice: 0,
+            total: 0,
+          })),
+          subtotal: 0,
+          discount: 0,
+          gst: 0,
+          grandTotal: 0,
+          paymentMethod: 'KOT',
+          footerText: payload.data?.notes ? `Notes: ${payload.data.notes}` : `Type: ${payload.data?.orderType || 'DINE_IN'}`,
+          paperWidth: profile?.paperWidth || '80mm',
+        },
+      };
+
+      return await this.activeDriver.printReceipt(kotReceiptPayload);
+    } catch (err: any) {
+      logger.warn('[PrinterService] KOT print failed non-blocking:', err.message);
+      return {
+        success: false,
+        status: 'ERROR',
+        error: err.message || 'Kitchen printer unavailable.',
+      };
+    }
+  }
+
+  /**
+   * Dual Printer Routing for Mobile POS:
+   * Routes customer receipt to customer printer and KOT to kitchen printer.
+   */
+  async routeDualPrint(params: {
+    receiptPayload?: ReceiptPayload;
+    kotPayload?: KotPayload;
+    storeId?: number;
+  }): Promise<{ receiptResult?: PrintResult; kotResult?: PrintResult }> {
+    const storeId = params.storeId || 1;
+    const customerProfile = await this.getCustomerProfile(storeId);
+    const kitchenProfile = (await this.getKitchenProfile(storeId)) || customerProfile;
+
+    let receiptResult: PrintResult | undefined;
+    let kotResult: PrintResult | undefined;
+
+    if (params.receiptPayload && customerProfile) {
+      this.applyProfile(customerProfile);
+      receiptResult = await this.printReceipt(params.receiptPayload);
+    }
+
+    if (params.kotPayload && kitchenProfile && params.kotPayload.data?.items?.length > 0) {
+      this.applyProfile(kitchenProfile);
+      kotResult = await this.printKot(params.kotPayload, kitchenProfile);
+    }
+
+    // Restore customer profile as default active
+    if (customerProfile) {
+      this.applyProfile(customerProfile);
+    }
+
+    return { receiptResult, kotResult };
   }
 }
 

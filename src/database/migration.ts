@@ -1,5 +1,5 @@
 import { SQLiteDatabase } from 'expo-sqlite';
-import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5_STATEMENTS, SCHEMA_V6_STATEMENTS, SCHEMA_V7_STATEMENTS } from './schema';
+import { SCHEMA_V1, SCHEMA_V2, SCHEMA_V3, SCHEMA_V4, SCHEMA_V5_STATEMENTS, SCHEMA_V6_STATEMENTS, SCHEMA_V7_STATEMENTS, SCHEMA_V8_STATEMENTS } from './schema';
 import logger from '../utils/logger';
 
 export class MigrationEngine {
@@ -134,8 +134,28 @@ export class MigrationEngine {
         logger.info('[MigrationEngine] Migration 007 applied successfully!');
       }
 
+      // Migration 008: KOT tables & Product kitchen flag & Printer Profile role
+      if (!appliedVersions.has(8)) {
+        logger.info('[MigrationEngine] Applying Migration 008_kot_and_dual_printer...');
+        for (const statement of SCHEMA_V8_STATEMENTS) {
+          try {
+            await db.execAsync(statement);
+          } catch (alterErr: any) {
+            logger.warn(`[MigrationEngine] Statement skipped or already applied: ${statement.slice(0, 40)}...`, alterErr.message);
+          }
+        }
+        await db.runAsync(
+          'INSERT INTO schema_migrations (version, name, applied_at) VALUES (?, ?, ?);',
+          8,
+          '008_kot_and_dual_printer',
+          new Date().toISOString()
+        );
+        logger.info('[MigrationEngine] Migration 008 applied successfully!');
+      }
+
       logger.info('[MigrationEngine] All database migrations up to date.');
     } catch (error: any) {
+
       logger.error('[MigrationEngine] Migration failed:', error);
       throw error;
     }
