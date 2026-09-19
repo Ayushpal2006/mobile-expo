@@ -82,8 +82,10 @@ export interface KotPrintData {
 
 export interface KotPayload {
   kotNumber?: string | number;
+  invoiceNumber?: string;
   data: KotPrintData;
   formattedText?: string;
+  [key: string]: any;
 }
 
 export interface PrintResult {
