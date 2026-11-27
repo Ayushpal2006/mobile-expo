@@ -114,7 +114,10 @@ export const SaleRepository = {
 
     const localId = payload.offlineIdentifier || `OFFLINE-${Date.now()}-${Math.random().toString(36).substring(2, 7)}`;
     const seqStr = String(offlineSeq++).padStart(4, '0');
-    const invoiceNum = `INV-OFFLINE-${Date.now().toString().slice(-6)}-${seqStr}`;
+    // Full timestamp + random part: the old 6-digit clock slice and per-launch counter could repeat
+    // across phones, and the server skips an upload whose invoice number already exists (lost sale).
+    const randPart = Math.random().toString(36).substring(2, 8).toUpperCase().padEnd(6, '0');
+    const invoiceNum = `INV-OFFLINE-${Date.now().toString(36).toUpperCase()}-${randPart}-${seqStr}`;
 
     let insertedSaleId = 0;
     const saleItemsResult: DBSaleItem[] = [];
